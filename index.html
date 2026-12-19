@@ -1,0 +1,494 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Rhythm Tap</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=MedievalSharp&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="manifest" href="manifest.json" />
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker
+            .register("serviceworker.js")
+            .then((reg) => console.log("Service Worker registered!", reg))
+            .catch((err) => console.error("Service Worker failed", err));
+        });
+      }
+    </script>
+    <script type="module">
+      import "https://zimjs.org/cdn/019/zim";
+      import "https://zimjs.org/cdn/019/zim_socket";
+
+      const assets = [
+        {
+          font: "Cinzel",
+          src: "https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap",
+        },
+        {
+          font: "MedievalSharp",
+          src: "https://fonts.googleapis.com/css2?family=MedievalSharp&display=swap",
+        },
+        "assets/background.jpeg",
+        "assets/logo1.png",
+        "assets/note_do.png",
+        "assets/note_re.png",
+        "assets/note_mi.png",
+        "assets/note_fa.png",
+        "assets/note_sol.png",
+        "assets/note_la.png",
+        "assets/note_si.png",
+        "assets/wrong.png",
+        "assets/c2.mp3",
+        "assets/d2.mp3",
+        "assets/e2.mp3",
+        "assets/f2.mp3",
+        "assets/g2.mp3",
+        "assets/a2.mp3",
+        "assets/b2.mp3",
+        "assets/wrong.mp3",
+        "assets/music1.mp3",
+      ];
+
+      new Frame(FIT, 768, 1024, dark, black, ready, assets);
+
+      function ready() {
+        asset("assets/background.jpeg").center().bot().mov(270, -60);
+
+        asset("assets/logo1.png").sca(0.1).pos(10, 20, "right", "top");
+
+        const introMusic = asset("assets/music1.mp3").play({
+          loop: true,
+          volume: 1,
+        });
+
+        const menu = new Container(W, H).addTo();
+
+        new Label({
+          text: "Rhythm Tap",
+          size: 86,
+          color: white,
+          font: "MedievalSharp",
+        })
+          .center(menu)
+          .mov(20, 80)
+          .rot(-32);
+
+        new Label({
+          text: "Tap the notes faster than your friend!",
+          size: 36,
+          color: white,
+          font: "Cinzel",
+        })
+          .center(menu)
+          .mov(80, 220)
+          .rot(-33);
+
+        const btn1 = new Button({
+          width: 240,
+          height: 70,
+          label: "Solo Mode",
+          backgroundColor: "#00c896",
+          corner: 20,
+        })
+          .center(menu)
+          .mov(240, 290);
+
+        const btn2 = new Button({
+          width: 240,
+          height: 70,
+          label: "Multiplayer",
+          backgroundColor: "#ff5c5c",
+          corner: 20,
+        })
+          .center(menu)
+          .mov(240, 380);
+
+        btn1.tap(() => startGameMode(1));
+        btn2.tap(() => startGameMode(2));
+
+        function startGameMode(mode) {
+          if (introMusic) {
+            introMusic.stop();
+          }
+
+          menu.removeFrom();
+          localStorage.clear();
+          sessionStorage.clear();
+
+          let playerName = prompt("Enter your name:");
+          if (!playerName) playerName = "Player" + rand(1000);
+
+          let score = 0;
+          let gameTime = 20;
+          let gameActive = false;
+
+          const scores = {};
+          const takenNotes = {};
+          const spawnedNotes = {};
+
+          scores[playerName] = 0;
+
+          const infoBox = new Rectangle(
+            220,
+            260,
+            "#1a1a1a".toAlpha(0.85),
+            null,
+            null,
+            15,
+          ).pos(20, 20, LEFT, BOTTOM);
+
+          const timerLabel = new Label({
+            text: "Time: 20",
+            size: 24,
+            color: "#00c896",
+            bold: true,
+          }).pos(15, 15, LEFT, TOP, infoBox);
+
+          const scoreLabel = new Label({
+            text: "Score: 0",
+            size: 24,
+            color: white,
+            bold: true,
+          }).pos(15, 50, LEFT, TOP, infoBox);
+
+          const leaderboardTitle = new Label({
+            text: "Leaderboard🏆",
+            size: 20,
+            color: "#ff5c5c",
+            font: "Cinzel",
+            bold: true,
+          }).pos(0, 95, CENTER, TOP, infoBox);
+
+          const leaderboard = new Label({
+            text: "",
+            size: 18,
+            color: "#ffd700",
+            font: "Arial",
+            align: "center",
+          }).pos(0, 130, CENTER, TOP, infoBox);
+
+          const statusLabel = new Label(
+            mode == 1 ? "Get Ready..." : "Waiting for player...",
+            40,
+            null,
+            white,
+          ).center();
+
+          const notesData = [
+            { img: "assets/note_do.png", sound: "assets/c2.mp3", score: 10 },
+            { img: "assets/note_re.png", sound: "assets/d2.mp3", score: 20 },
+            { img: "assets/note_mi.png", sound: "assets/e2.mp3", score: 30 },
+            { img: "assets/note_fa.png", sound: "assets/f2.mp3", score: 40 },
+            { img: "assets/note_sol.png", sound: "assets/g2.mp3", score: 50 },
+            { img: "assets/note_la.png", sound: "assets/a2.mp3", score: 60 },
+            { img: "assets/note_si.png", sound: "assets/b2.mp3", score: 70 },
+            { img: "assets/wrong.png", sound: "assets/wrong.mp3", score: -40 },
+          ];
+
+          const pointsBox = new Rectangle(
+            180,
+            260,
+            "#1a1a1a".toAlpha(0.85),
+            null,
+            null,
+            15,
+          ).pos(20, 20, RIGHT, BOTTOM);
+
+          new Label({
+            text: "Notes Value",
+            size: 20,
+            color: white,
+            font: "Cinzel",
+            bold: true,
+          }).pos(0, 10, CENTER, TOP, pointsBox);
+
+          const noteNames = ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si", "❌"];
+          const noteColors = [
+            "#ff4d4d",
+            "#ffa500",
+            "#ffff4d",
+            "#4dff4d",
+            "#4d4dff",
+            "#d580ff",
+            "#ffffff",
+            "#ff0000",
+          ];
+
+          notesData.forEach((data, i) => {
+            new Label({
+              text: `${noteNames[i]} 🎵 ${data.score}`,
+              size: 18,
+              color: noteColors[i],
+              font: "Comic Sans MS",
+              bold: true,
+            }).pos(0, 42 + i * 26, CENTER, TOP, pointsBox);
+          });
+
+          const notes = new Container(W, H).addTo();
+
+          const room = mode == 1 ? "solo_" + rand(99999) : "rhythm_room";
+          const socket = new Socket(zimSocketURL, room);
+
+          let isSpawner = false;
+          let started = false;
+
+          socket.on("ready", () => {
+            socket.setProperties({
+              type: "join_" + Math.random(),
+              player: playerName,
+              score: 0,
+            });
+
+            if (mode == 1) {
+              isSpawner = true;
+              beginGame();
+            }
+
+            socket.on("otherjoin", () => {
+              socket.setProperties({
+                type: "join_" + Math.random(),
+                player: playerName,
+                score: score,
+              });
+            });
+          });
+
+          function beginGame() {
+            if (started) return;
+            started = true;
+
+            statusLabel.removeFrom();
+            gameActive = true;
+
+            const timer = setInterval(() => {
+              gameTime--;
+              timerLabel.text = "Time: " + gameTime;
+
+              socket.setProperties({
+                type: "tick_" + gameTime,
+                time: gameTime,
+              });
+
+              if (gameTime <= 0) {
+                clearInterval(timer);
+                socket.setProperties({
+                  type: "gameover_" + Math.random(),
+                  scores: scores,
+                });
+                showGameOver(scores);
+              }
+            }, 1000);
+
+            if (isSpawner) {
+              setInterval(() => {
+                if (!gameActive) return;
+
+                const x = rand(100, W - 100);
+
+                let typeIndex;
+                if (Math.random() < 0.3) {
+                  typeIndex = 7;
+                } else {
+                  typeIndex = Math.floor(
+                    Math.random() * (notesData.length - 1),
+                  );
+                }
+
+                const id = Date.now() + Math.random();
+
+                spawnNote(x, typeIndex, id);
+
+                socket.setProperties({
+                  type: "spawn_" + id,
+                  x: x,
+                  typeIndex: typeIndex,
+                  noteId: id,
+                });
+              }, 700);
+            }
+          }
+
+          function spawnNote(x, typeIndex, id) {
+            if (spawnedNotes[id]) return;
+            spawnedNotes[id] = true;
+
+            const data = notesData[typeIndex];
+
+            const n = asset(data.img).clone();
+
+            if (data.img === "assets/wrong.png") {
+              n.sca(0.018);
+            } else {
+              n.sca(0.35);
+            }
+
+            n.loc(x, -50, notes);
+
+            n.id = id;
+            n.score = data.score;
+            n.sound = data.sound;
+
+            n.tap((e) => {
+              if (takenNotes[id]) return;
+              takenNotes[id] = true;
+
+              if (n.sound) asset(n.sound).play();
+
+              if (!scores[playerName]) scores[playerName] = 0;
+              scores[playerName] += data.score;
+              score += data.score;
+              scoreLabel.text = "Score: " + score;
+
+              n.dispose();
+              updateBoard();
+
+              socket.setProperties({
+                type: "hit_" + id,
+                noteId: id,
+                player: playerName,
+                score: data.score,
+              });
+            });
+
+            n.animate({
+              props: { y: H + 50 },
+              time: 3,
+              ease: "linear",
+              call: () => n.dispose(),
+            });
+          }
+
+          function updateBoard() {
+            let t = "";
+            for (let p in scores) {
+              t += p + ": " + scores[p] + "\n\n";
+            }
+            leaderboard.text = t;
+          }
+
+          function showGameOver(final) {
+            gameActive = false;
+            notes.pauseAnimate();
+            notes.mouseEnabled = false;
+
+            let txt = "";
+            let max = 0,
+              winner = "";
+
+            for (let p in final) {
+              txt += p + ": " + final[p] + "\n";
+              if (final[p] > max) {
+                max = final[p];
+                winner = p;
+              }
+            }
+
+            txt += "\nWinner: " + winner;
+
+            const gameOverPane = new Pane({
+              width: 600,
+              height: 500,
+              backgroundColor: "#1a1a1a",
+              corner: 20,
+            }).show();
+
+            new Label({
+              text: "Game Over",
+              size: 60,
+              color: "#ff5c5c",
+              bold: true,
+              font: "MedievalSharp",
+            })
+              .center(gameOverPane)
+              .mov(0, -180);
+
+            const resultLabel = new Label({
+              text: txt,
+              size: 40,
+              color: "#ffd700",
+              bold: true,
+              align: "center",
+            })
+              .center(gameOverPane)
+              .mov(0, -20);
+
+            const replayBtn = new Button({
+              width: 200,
+              height: 60,
+              label: "Play Again",
+              backgroundColor: "#00c896",
+              corner: 10,
+            })
+              .center(gameOverPane)
+              .mov(0, 150);
+
+            replayBtn.tap(() => {
+              location.reload();
+            });
+          }
+
+          socket.on("data", (data) => {
+            if (!data) return;
+
+            if (data.type && data.type.startsWith("join")) {
+              scores[data.player] = data.score || 0;
+
+              const players = Object.keys(scores).sort();
+              isSpawner = playerName === players[0];
+
+              if (mode == 2 && players.length >= 2 && !started) {
+                socket.setProperties({ type: "start_" + Math.random() });
+              }
+
+              updateBoard();
+            }
+
+            if (data.type && data.type.startsWith("start")) {
+              beginGame();
+            }
+
+            if (data.type && data.type.startsWith("spawn")) {
+              spawnNote(data.x, data.typeIndex, data.noteId);
+            }
+
+            if (data.type && data.type.startsWith("hit")) {
+              if (takenNotes[data.noteId]) return;
+              takenNotes[data.noteId] = true;
+
+              if (!scores[data.player]) scores[data.player] = 0;
+              scores[data.player] += data.score;
+
+              notes.loop((n) => {
+                if (n.id == data.noteId) {
+                  n.dispose();
+                }
+              }, true);
+
+              updateBoard();
+            }
+
+            if (data.type && data.type.startsWith("tick")) {
+              gameTime = data.time;
+              timerLabel.text = "Time: " + gameTime;
+            }
+
+            if (data.type && data.type.startsWith("gameover")) {
+              showGameOver(data.scores);
+            }
+
+            S.update();
+          });
+        }
+      }
+    </script>
+    <meta name="viewport" content="width=device-width, user-scalable=no" />
+  </head>
+  <body></body>
+</html>
